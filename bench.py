@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """bench.py: measure your agent. GIVEN; you should not need to edit this.
-
+test
     python3 bench.py --label before --runs 3      # 5 Stage 1 ticket types, 3 runs each
     python3 bench.py --label after --runs 3 --cold   # same, on a cache it pays for
     python3 bench.py --label after --stage 2      # the harder ticket types
