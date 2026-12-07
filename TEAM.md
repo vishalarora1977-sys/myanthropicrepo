@@ -14,7 +14,7 @@ decides in the moment who does what.
 - Sarvesh Talele
 - Manas Mohanty
 - Shravya Boddu
-- Shilpa PJ
+- Shilpa P J
 - Deepanjan Jha
 - Vishal Arora
 - Mohammed Sharooq N
