@@ -167,6 +167,42 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
                          "reference_given"],
         },
     },
+    {
+        "name": "ground_stop_status",
+        "description": (
+            "Tell whether an airport is under a ground stop right now and, if the "
+            "operations data says so, until when it is expected to last. Use this when "
+            "the customer asks whether an airport (e.g. Denver, DEN) is still stopped, "
+            "closed or held, or when flights will start moving again. Unlike "
+            "get_flight_status, which answers for one flight, this answers for the whole "
+            "airport: it reads every flight remark mentioning a ground stop there and "
+            "compares it to the current time. Never guess an end time it does not return."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "airport": {"type": "string", "description": "IATA airport code, e.g. DEN"},
+            },
+            "required": ["airport"],
+        },
+    },
+    {
+        "name": "hold_time_left",
+        "description": (
+            "Report how many minutes are left before a seat hold placed with hold_seat is "
+            "released, or that it has already expired. Use this when the customer asks how "
+            "long they have to decide, or whether a held seat is still theirs, before they "
+            "click Confirm. Needs the hold_id that hold_seat returned. It does not place, "
+            "extend or confirm a hold."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "hold_id": {"type": "string", "description": "The hold_id returned by hold_seat, e.g. HOLD-A1B2C3"},
+            },
+            "required": ["hold_id"],
+        },
+    },
 ]
 
 
@@ -268,10 +304,66 @@ def assess_reopen_risk(pnr, rebooked, customer_chose_option, confirmation_sent,
     return {"pnr": pnr, "risk": risk, "reasons": reasons, "do_before_closing": actions}
 
 
+def ground_stop_status(airport: str) -> Dict[str, Any]:
+    """Ground stop facts for one airport, only from flights.csv remarks and the fixture clock."""
+    import csv
+    import re
+    from support import mock_backend as mb
+    airport = (airport or "").strip().upper()
+    now = mb.FIXTURE_CLOCK
+    mentions = []
+    window = None
+    with open(mb.DATA_DIR / "flights.csv", newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            remark = row.get("remarks") or ""
+            if not airport or "ground stop" not in remark.lower() or airport not in remark:
+                continue
+            mentions.append({"flight_no": row["flight_no"], "date": row["date"],
+                             "status": row["status"], "remark": remark})
+            m = re.search(r"ground stop (\d{1,2}:\d{2})-(\d{1,2}:\d{2})", remark)
+            if m and window is None:
+                window = {"date": row["date"], "start_local": m.group(1), "end_local": m.group(2)}
+    if not mentions:
+        return {"airport": airport, "ground_stop": False, "now": now.isoformat(),
+                "note": "No ground stop for this airport is recorded in the flight data."}
+    result = {"airport": airport, "now": now.isoformat(),
+              "flights_mentioning_it": mentions}
+    if window:
+        end = now.replace(hour=int(window["end_local"].split(":")[0]),
+                          minute=int(window["end_local"].split(":")[1]))
+        result["ground_stop"] = window["date"] == now.date().isoformat() and now < end
+        result["window_local"] = window
+        if result["ground_stop"]:
+            result["minutes_until_expected_end"] = int((end - now).total_seconds() // 60)
+    else:
+        result["ground_stop"] = True
+        result["note"] = "A ground stop is mentioned but the data gives no end time; do not guess one."
+    return result
+
+
+def hold_time_left(hold_id: str) -> Dict[str, Any]:
+    """Minutes left on a seat hold, from the mock backend's holds and its fixture clock."""
+    from support import mock_backend as mb
+    hold = mb._holds.get(hold_id)
+    if hold is None:
+        if hold_id in mb._confirmed:
+            return {"hold_id": hold_id, "status": "already_confirmed"}
+        return {"hold_id": hold_id, "status": "unknown_hold",
+                "note": "No such hold exists in this session. Do not guess a time."}
+    seconds = (hold["expires_at"] - mb.FIXTURE_CLOCK).total_seconds()
+    if seconds <= 0:
+        return {"hold_id": hold_id, "status": "expired", "option_id": hold["option_id"]}
+    return {"hold_id": hold_id, "status": "active", "option_id": hold["option_id"],
+            "minutes_left": round(seconds / 60, 1),
+            "expires_at": hold["expires_at"].isoformat()}
+
+
 LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words,
                "departures_in_window": departures_in_window,
                "care_entitlements": care_entitlements,
-               "assess_reopen_risk": assess_reopen_risk}   # ✏️ Build 2, step 2.1: the functions behind them
+               "assess_reopen_risk": assess_reopen_risk,
+               "ground_stop_status": ground_stop_status,
+               "hold_time_left": hold_time_left}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
