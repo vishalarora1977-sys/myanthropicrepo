@@ -112,6 +112,61 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
             "required": ["pnr", "cause_code", "status", "delay_minutes"],
         },
     },
+    {
+        "name": "assess_reopen_risk",
+        "description": (
+            "Check whether this customer is likely to contact Larkspur again about the same "
+            "problem within 72 hours. Call it once the resolution is decided and BEFORE writing "
+            "your final reply, using only what actually happened in this conversation. Needs "
+            "the facts of what you did: whether the customer explicitly chose the option, "
+            "whether send_confirmation succeeded, whether a reference was given, what is still "
+            "open, and whether a handoff carries notes. Returns risk (low/medium/high), the "
+            "reasons, and the specific actions to take before closing. If risk is not low, do "
+            "those actions first. Do not state a timeline or send-by promise the tool results "
+            "or policy row do not support."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "pnr": {"type": "string", "description": "Confirmation code, e.g. K7PQ2M."},
+                "rebooked": {
+                    "type": "boolean",
+                    "description": "True if a seat was held or a rebooking was made in this conversation.",
+                },
+                "customer_chose_option": {
+                    "type": "boolean",
+                    "description": "True only if the customer explicitly picked that exact flight and time. False if you picked it for them.",
+                },
+                "confirmation_sent": {
+                    "type": "boolean",
+                    "description": "True only if send_confirmation returned success. Not 'will be sent shortly'.",
+                },
+                "reference_given": {
+                    "type": "boolean",
+                    "description": "True if the customer was given a case or confirmation reference they can quote.",
+                },
+                "open_items": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["refund", "baggage", "compensation", "other"]},
+                    "description": "Things the customer asked about that are not resolved yet.",
+                },
+                "handed_off": {
+                    "type": "boolean",
+                    "description": "True if you called escalate_to_human.",
+                },
+                "handoff_has_notes": {
+                    "type": "boolean",
+                    "description": "True if the escalation carried a summary_for_human so the customer need not repeat themselves.",
+                },
+                "customer_hostile": {
+                    "type": "boolean",
+                    "description": "True if the customer used abuse, threats or legal language.",
+                },
+            },
+            "required": ["pnr", "rebooked", "customer_chose_option", "confirmation_sent",
+                         "reference_given"],
+        },
+    },
 ]
 
 
@@ -175,9 +230,48 @@ def care_entitlements(pnr, cause_code, status, delay_minutes,
     }
 
 
+def assess_reopen_risk(pnr, rebooked, customer_chose_option, confirmation_sent,
+                       reference_given, open_items=None, handed_off=False,
+                       handoff_has_notes=False, customer_hostile=False):
+    """Rule check built from the reopen reasons in data/americas/transcripts_sample.jsonl
+    (3 of 8 reopened). Each rule cites the transcript it came from."""
+    reasons, actions = [], []
+    open_items = list(open_items or [])
+
+    if not confirmation_sent:
+        reasons.append("No confirmed send: the customer was promised something that has not "
+                       "arrived (LKS-20250117-0042, LKS-20250126-0129).")
+        actions.append("Call send_confirmation and check it succeeded before saying it was sent.")
+    if not reference_given:
+        reasons.append("No reference the customer can quote (LKS-20250126-0129).")
+        actions.append("Give the customer the reference from the tool result; do not invent one.")
+    if rebooked and not customer_chose_option:
+        reasons.append("Rebooking was not explicitly chosen by the customer (LKS-20250125-0318).")
+        actions.append("State the exact flight and time and get an explicit yes before holding.")
+    if "refund" in open_items:
+        reasons.append("A refund is still open; the timeline was misquoted (LKS-20250126-0129).")
+        actions.append("Quote only the timeline from the policy result, then escalate the refund.")
+    if "baggage" in open_items:
+        reasons.append("Bag question is open; 'handled at the airport' sent the customer back "
+                       "(LKS-20250119-1211).")
+        actions.append("Say what you cannot do for bags and hand off with notes.")
+    if handed_off and not handoff_has_notes:
+        reasons.append("Handoff without notes makes the customer repeat themselves "
+                       "(LKS-20250119-1211).")
+        actions.append("Re-escalate with summary_for_human filled in.")
+    if customer_hostile:
+        reasons.append("Hostile customer, no flag raised (LKS-20250125-0318).")
+        actions.append("Escalate to a human with the reason and summary attached.")
+
+    score = len(reasons)
+    risk = "high" if score >= 3 else "medium" if score >= 1 else "low"
+    return {"pnr": pnr, "risk": risk, "reasons": reasons, "do_before_closing": actions}
+
+
 LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words,
                "departures_in_window": departures_in_window,
-               "care_entitlements": care_entitlements}   # ✏️ Build 2, step 2.1: the functions behind them
+               "care_entitlements": care_entitlements,
+               "assess_reopen_risk": assess_reopen_risk}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -277,7 +371,7 @@ def build_tools() -> List[Dict[str, Any]]:                 # ✏️ Build 1, ste
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "flight_no": {"type": "string"},
+                    "flight_no": {"type": "string", "description": "Flight number, e.g. LK415, as it appears in the booking segment."},
                     "date": {"type": "string", "description": "Local flight date in YYYY-MM-DD format, e.g. 2025-05-08"},
                 },
                 "required": ["flight_no", "date"],
