@@ -61,6 +61,29 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
             "required": ["cause_code"],
         },
     },
+    {
+        "name": "departures_in_window",
+        "description": (
+            "List every Larkspur flight scheduled to leave one airport on one date within a "
+            "time-of-day window, with destination, scheduled departure, status (on time, "
+            "delayed, cancelled, diverted), delay and seats left. Use it when the customer "
+            "asks what is still leaving from an airport this morning, afternoon or evening, "
+            "or between two times. Unlike get_flight_status (one known flight number) and "
+            "search_alternatives (options for one booking), this browses by airport and time "
+            "and needs no flight number. Cancelled flights appear with their status so they "
+            "are not offered as options."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "airport": {"type": "string", "description": "Departure airport IATA code, e.g. DEN"},
+                "date": {"type": "string", "description": "Local date in YYYY-MM-DD, e.g. 2025-05-08"},
+                "from_time": {"type": "string", "description": "Window start, local 24h HH:MM, e.g. 12:00. Default 00:00"},
+                "to_time": {"type": "string", "description": "Window end, local 24h HH:MM, e.g. 18:00. Default 23:59"},
+            },
+            "required": ["airport", "date"],
+        },
+    },
 ]
 
 
@@ -86,7 +109,31 @@ def cause_in_plain_words(cause_code: str, language: str = "en") -> Dict[str, Any
     return {"cause_code": code, "language": lang, "label": entry[lang]}
 
 
-LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words}   # ✏️ Build 2, step 2.1: the functions behind them
+def departures_in_window(airport: str, date: str, from_time: str = "00:00",
+                         to_time: str = "23:59") -> Dict[str, Any]:
+    """Flights leaving `airport` on `date` with scheduled departure in [from_time, to_time],
+    straight from flights.csv. Says so when nothing matches; never invents flights."""
+    from support import mock_backend
+    airport = (airport or "").strip().upper()
+    rows = [r for r in mock_backend.load_flights()
+            if r["origin"] == airport and r["date"] == date
+            and from_time <= r["sched_dep_local"] <= to_time]
+    if not rows:
+        return {"airport": airport, "date": date, "window": f"{from_time}-{to_time}",
+                "departures": [],
+                "note": "No departures for that airport, date and window in flights.csv "
+                        "(data covers 2025-05-07 to 2025-05-09)."}
+    rows.sort(key=lambda r: r["sched_dep_local"])
+    return {"airport": airport, "date": date, "window": f"{from_time}-{to_time}",
+            "departures": [{"flight_no": r["flight_no"], "to": r["dest"],
+                            "sched_dep_local": r["sched_dep_local"], "status": r["status"],
+                            "delay_min": r["delay_min"], "seats_left_Y": r["seats_left_Y"],
+                            "seats_left_J": r["seats_left_J"], "remarks": r["remarks"]}
+                           for r in rows]}
+
+
+LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words,
+               "departures_in_window": departures_in_window}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
