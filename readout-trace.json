@@ -1,24 +1,23 @@
 {
   "turns": 4,
-  "tool_calls": 5,
+  "tool_calls": 4,
   "tool_names": [
     "lookup_booking",
-    "fare_rules",
     "get_flight_status",
-    "care_entitlements",
-    "cause_in_plain_words"
+    "check_policy",
+    "search_alternatives"
   ],
-  "saw_thinking": false,
+  "saw_thinking": true,
   "used_format": false,
   "used_tool_choice_none": false,
   "streamed": false,
   "deltas_seen": 0,
   "tokens": {
-    "input": 27501,
-    "output": 872,
+    "input": 16945,
+    "output": 985,
     "cache_read": 0,
     "cache_write": 0
   },
   "cache_hit_ratio": null,
-  "elapsed": 11.4
+  "elapsed": 12.7
 }
