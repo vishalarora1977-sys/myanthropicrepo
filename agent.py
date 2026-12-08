@@ -39,6 +39,28 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
             "required": ["pnr", "flight_status"],
         },
     },
+    {
+        "name": "cause_in_plain_words",
+        "description": (
+            "Turn a disruption cause code (WX, ATC, MX, CREW, SEC) into the customer-facing "
+            "wording Larkspur approves, e.g. 'weather' or 'an aircraft maintenance issue', "
+            "read from disruption_policy.json. Use it whenever you are about to tell a "
+            "customer WHY their flight was cancelled, delayed or diverted, so the reason is "
+            "in words they can repeat. get_flight_status gives only the raw cause code; "
+            "call this after it, with that code, and never name a cause from memory or "
+            "invent one. Returns the label, or an error if the code is unknown."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "cause_code": {"type": "string",
+                               "description": "Cause code from get_flight_status, e.g. WX, ATC, MX, CREW or SEC"},
+                "language": {"type": "string", "enum": ["en", "es"],
+                             "description": "Language of the label; default en"},
+            },
+            "required": ["cause_code"],
+        },
+    },
 ]
 
 
@@ -52,7 +74,19 @@ def fare_rules(pnr: str, flight_status: str) -> str:
                 "Please contact Larkspur customer service.")
 
 
-LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules}   # ✏️ Build 2, step 2.1: the functions behind them
+def cause_in_plain_words(cause_code: str, language: str = "en") -> Dict[str, Any]:
+    from support.mock_backend import load_policy
+    labels = load_policy().get("cause_labels_customer", {})
+    code = (cause_code or "").strip().upper()
+    if code not in labels:
+        return {"error": "Unknown cause code %r. Known codes: %s. Do not guess a reason."
+                         % (cause_code, ", ".join(labels))}
+    entry = labels[code]
+    lang = language if language in entry else "en"
+    return {"cause_code": code, "language": lang, "label": entry[lang]}
+
+
+LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
