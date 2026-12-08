@@ -203,6 +203,29 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
             "required": ["hold_id"],
         },
     },
+    {
+        "name": "next_available_day",
+        "description": (
+            "Find the earliest date on or after a given date that has an open seat on "
+            "a route in a given cabin. Use it when the customer's own flight is "
+            "cancelled or badly delayed and search_alternatives has no suitable option "
+            "on their travel day, or when they ask 'what is the next day I can fly?'. "
+            "Needs the route (origin and dest as IATA airport codes, taken from the "
+            "booking) and the date to search from. Answers for one passenger only, so "
+            "check party size separately. Report only the date this returns; if it "
+            "returns nothing or an error, say so and never guess a date."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "origin": {"type": "string", "description": "Departure airport IATA code from the booking, e.g. JFK"},
+                "dest": {"type": "string", "description": "Arrival airport IATA code from the booking, e.g. LAX"},
+                "date": {"type": "string", "description": "Local date to search from, YYYY-MM-DD, e.g. 2025-05-08"},
+                "cabin": {"type": "string", "enum": ["Y", "J"], "description": "Cabin: Y (main) or J (first); Y if not stated, e.g. Y"},
+            },
+            "required": ["origin", "dest", "date"],
+        },
+    },
 ]
 
 
@@ -363,7 +386,8 @@ LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words":
                "care_entitlements": care_entitlements,
                "assess_reopen_risk": assess_reopen_risk,
                "ground_stop_status": ground_stop_status,
-               "hold_time_left": hold_time_left}   # ✏️ Build 2, step 2.1: the functions behind them
+               "hold_time_left": hold_time_left,
+               "next_available_day": next_available_day}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
