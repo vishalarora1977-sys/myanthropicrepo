@@ -14,6 +14,7 @@ from typing import Any, Dict, List
 from support import (MODEL, SYSTEM_PROMPT, call_local, execute_tool, mcp_client,
                      new_session, next_available_day, record_tool_result,
                      runtime_preamble)
+from support.tools import check_policy
 
 MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human takes over.
 
@@ -84,6 +85,33 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
             "required": ["airport", "date"],
         },
     },
+    {
+        "name": "care_entitlements",
+        "description": (
+            "Resolve only the care a customer is owed while they wait: meal credit, hotel "
+            "and ground transport, with the policy_row_id behind them. For any question "
+            "about whether the customer gets a meal, hotel or ground transport while "
+            "they wait, call this and not check_policy; use check_policy only when the "
+            "customer also asks about rebooking, refunds or goodwill. Call it after "
+            "get_flight_status, because cause_code, status and delay_minutes must come "
+            "from there, not from the customer. Pass delay_minutes 0 when the status is "
+            "CANCELLED or DIVERTED. It does not issue anything (issue_voucher does that)."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "pnr": {"type": "string"},
+                "cause_code": {"type": "string", "enum": ["WX", "ATC", "MX", "CREW", "SEC"],
+                               "description": "From get_flight_status, never from the customer's words."},
+                "status": {"type": "string", "enum": ["ON_TIME", "DELAYED", "CANCELLED", "DIVERTED"]},
+                "delay_minutes": {"type": "integer",
+                                  "description": "From get_flight_status. Pass 0 when CANCELLED or DIVERTED."},
+                "wait_minutes_for_alternative": {"type": "integer",
+                                                 "description": "Minutes until the departure of the alternative the customer chose. Omit if none chosen yet; the meal is then reported as conditional."},
+            },
+            "required": ["pnr", "cause_code", "status", "delay_minutes"],
+        },
+    },
 ]
 
 
@@ -132,8 +160,24 @@ def departures_in_window(airport: str, date: str, from_time: str = "00:00",
                            for r in rows]}
 
 
+def care_entitlements(pnr, cause_code, status, delay_minutes,
+                      wait_minutes_for_alternative=None):
+    result = check_policy(
+        pnr=pnr, cause_code=cause_code, delay_minutes=delay_minutes, status=status,
+        wait_minutes_for_alternative=wait_minutes_for_alternative,
+    )
+    if "error" in result:
+        return result
+    return {
+        "policy_row_id": result["policy_row_id"],
+        "care": result["care"],
+        "wording": result["wording"],
+    }
+
+
 LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words,
-               "departures_in_window": departures_in_window}   # ✏️ Build 2, step 2.1: the functions behind them
+               "departures_in_window": departures_in_window,
+               "care_entitlements": care_entitlements}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
