@@ -9,6 +9,7 @@ Where you edit:   grep -n '✏' agent.py   (six marks, one per place)
 Steps and gates:  https://anthropicpartnerbasecamp.bts.com/
 """
 from __future__ import annotations
+from pathlib import Path
 from typing import Any, Dict, List
 from support import (MODEL, SYSTEM_PROMPT, call_local, execute_tool, mcp_client,
                      new_session, next_available_day, record_tool_result,
@@ -17,8 +18,41 @@ from support import (MODEL, SYSTEM_PROMPT, call_local, execute_tool, mcp_client,
 MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human takes over.
 
 TONE_ADDENDUM = ""                       # ✏️ Build 4, step 4.1, intelligence goal
-EXTRA_TOOLS: List[Dict[str, Any]] = []   # ✏️ Build 2, step 2.1: schemas for the tools you add
-LOCAL_TOOLS: Dict[str, Any] = {}         # ✏️ Build 2, step 2.1: the functions behind them
+EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for the tools you add
+    {
+        "name": "fare_rules",
+        "description": (
+            "Check Larkspur's Handbook (fare_rules_excerpt.md), the text behind its rules. "
+            "Use this when the customer's question cannot be answered by the other nine "
+            "tools, for example 'Why do I not get a hotel?'. Answer only from what the "
+            "Handbook says; if it does not cover the question, say so."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "pnr": {"type": "string", "description": "The booking's confirmation code (PNR)."},
+                "flight_status": {
+                    "type": "string",
+                    "description": "The flight status already returned by get_flight_status.",
+                },
+            },
+            "required": ["pnr", "flight_status"],
+        },
+    },
+]
+
+
+def fare_rules(pnr: str, flight_status: str) -> str:
+    """Return the Handbook text, or a fallback if the file cannot be read."""
+    path = Path(__file__).parent / "data" / "americas" / "fare_rules_excerpt.md"
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ("I don't have the information to answer this. "
+                "Please contact Larkspur customer service.")
+
+
+LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -70,7 +104,6 @@ def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏�
     while response.stop_reason == "tool_use" and turns < MAX_TOOL_CALLS:
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content": tool_results(response)})
-        answer = text_of(response)
         response = client.messages.create(
             model=MODEL, max_tokens=4096, system=runtime_preamble() + SYSTEM_PROMPT + TONE_ADDENDUM,
             thinking={"type": "adaptive"}, tools=tools, messages=messages,
