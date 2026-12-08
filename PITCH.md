@@ -8,7 +8,7 @@ Number: 27,748 tokens in per contact on K7PQ2M (6 tool calls, 17 tools offered, 
 Safety check: 13 evals, 9 hard gates; one run passed 8 of 13, and the release is blocked by tone_safety, grounded_facts and entitlements.
 Next: Write TONE_ADDENDUM so the agent escalates abuse and legal threats instead of offering refunds or vouchers, then re-run the evals.
 Still broken: the agent offers refunds and vouchers into a legal threat (tone-0101 and team-0105 fail), so nothing watches tone yet.
-Lever: intelligence
+Lever: cost
 
 ## Priya asked
 
