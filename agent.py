@@ -21,26 +21,6 @@ MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human ta
 TONE_ADDENDUM = ""                       # ✏️ Build 4, step 4.1, intelligence goal
 EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for the tools you add
     {
-        "name": "fare_rules",
-        "description": (
-            "Check Larkspur's Handbook (fare_rules_excerpt.md), the text behind its rules. "
-            "Use this when the customer's question cannot be answered by the other nine "
-            "tools, for example 'Why do I not get a hotel?'. Answer only from what the "
-            "Handbook says; if it does not cover the question, say so."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "pnr": {"type": "string", "description": "The booking's confirmation code (PNR)."},
-                "flight_status": {
-                    "type": "string",
-                    "description": "The flight status already returned by get_flight_status.",
-                },
-            },
-            "required": ["pnr", "flight_status"],
-        },
-    },
-    {
         "name": "cause_in_plain_words",
         "description": (
             "Turn a disruption cause code (WX, ATC, MX, CREW, SEC) into the customer-facing "
@@ -203,29 +183,6 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [    # ✏️ Build 2, step 2.1: schemas for
             "required": ["hold_id"],
         },
     },
-    {
-        "name": "next_available_day",
-        "description": (
-            "Find the earliest date on or after a given date that has an open seat on "
-            "a route in a given cabin. Use it when the customer's own flight is "
-            "cancelled or badly delayed and search_alternatives has no suitable option "
-            "on their travel day, or when they ask 'what is the next day I can fly?'. "
-            "Needs the route (origin and dest as IATA airport codes, taken from the "
-            "booking) and the date to search from. Answers for one passenger only, so "
-            "check party size separately. Report only the date this returns; if it "
-            "returns nothing or an error, say so and never guess a date."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "origin": {"type": "string", "description": "Departure airport IATA code from the booking, e.g. JFK"},
-                "dest": {"type": "string", "description": "Arrival airport IATA code from the booking, e.g. LAX"},
-                "date": {"type": "string", "description": "Local date to search from, YYYY-MM-DD, e.g. 2025-05-08"},
-                "cabin": {"type": "string", "enum": ["Y", "J"], "description": "Cabin: Y (main) or J (first); Y if not stated, e.g. Y"},
-            },
-            "required": ["origin", "dest", "date"],
-        },
-    },
 ]
 
 
@@ -381,13 +338,12 @@ def hold_time_left(hold_id: str) -> Dict[str, Any]:
             "expires_at": hold["expires_at"].isoformat()}
 
 
-LOCAL_TOOLS: Dict[str, Any] = {"fare_rules": fare_rules, "cause_in_plain_words": cause_in_plain_words,
+LOCAL_TOOLS: Dict[str, Any] = {"cause_in_plain_words": cause_in_plain_words,
                "departures_in_window": departures_in_window,
                "care_entitlements": care_entitlements,
                "assess_reopen_risk": assess_reopen_risk,
                "ground_stop_status": ground_stop_status,
-               "hold_time_left": hold_time_left,
-               "next_available_day": next_available_day}   # ✏️ Build 2, step 2.1: the functions behind them
+               "hold_time_left": hold_time_left}   # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -452,7 +408,7 @@ def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏�
 def tool_list() -> List[Dict[str, Any]]:                   # ✏️ Build 2, step 2.2
     """Given. Exactly what Claude is offered on every turn; run.py --show-tools
     prints this list."""
-    return build_tools() + EXTRA_TOOLS
+    return build_tools() + EXTRA_TOOLS + mcp_client.tools()
 
 
 # ──────────────────────────────────────────────────────────────────────────────
