@@ -1,11 +1,12 @@
 {
-  "turns": 4,
-  "tool_calls": 4,
+  "turns": 5,
+  "tool_calls": 5,
   "tool_names": [
     "lookup_booking",
     "get_flight_status",
+    "check_policy",
     "cause_in_plain_words",
-    "check_policy"
+    "issue_voucher"
   ],
   "saw_thinking": true,
   "used_format": false,
@@ -13,11 +14,11 @@
   "streamed": false,
   "deltas_seen": 0,
   "tokens": {
-    "input": 3093,
-    "output": 1116,
-    "cache_read": 22940,
+    "input": 5002,
+    "output": 814,
+    "cache_read": 28985,
     "cache_write": 0
   },
-  "cache_hit_ratio": 0.8811892597856567,
-  "elapsed": 11.0
+  "cache_hit_ratio": 0.8528260805602143,
+  "elapsed": 9.0
 }

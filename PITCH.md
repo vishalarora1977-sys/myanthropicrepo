@@ -12,7 +12,7 @@ Lever: cost
 
 ## Priya asked
 
-Costs:
-Wrong:
-Runs it:
-Left out:
+Costs: $0.0303 model cost per contact (down from $0.1056), about $9,300 a year at roughly 307,000 contacts, against about $2,118,000 for people on the same contacts. That is model cost only, not loaded: hosting, monitoring and the human escalations are not in it.
+Wrong: When it is wrong it answers confidently with the wrong or incomplete detail, and in our evals it did so on legal threats (it offers a voucher or refund path), short-delay entitlements and group bookings; 6 of 13 evals passed and the release is blocked. Until those are fixed, abusive or legal contacts should go straight to a person.
+Runs it: Larkspur's own team has to own it: the tools, the two MCP tools, the 13 evals (re-run before every change) and the API key. Our eval cases and the bench before/after files are the handover, and a regression shows up as a failing hard gate.
+Left out: We did not fix tone and legal-threat handling, because that is a separate goal from cost, and we did not benchmark the shorter-answer rule on its own, so most of the saving is caching and the brevity rule may drop details customers are owed.
